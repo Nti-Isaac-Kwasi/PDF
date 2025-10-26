@@ -1,0 +1,1090 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Aura Pro PDF Reader</title>
+
+<!-- REMOVED external Lucide icon stylesheet -->
+
+<!-- PDF.js -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js"></script>
+
+<style>
+  /* --- GLOBAL/RESET --- */
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;font-family:Inter, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial; overflow: hidden;}
+  body{display:flex;flex-direction:column;background:linear-gradient(135deg, #1f2937, #111827);color:#e5e7eb;}
+  
+  /* --- GLASSMORPHISM & SHADOWS --- */
+  .glass-card{
+    background: rgba(255, 255, 255, 0.08);
+    backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 16px;
+    box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+    transition: transform 0.2s ease-out, box-shadow 0.2s ease-out;
+  }
+  .glass-card:hover{
+    box-shadow: 0 12px 40px 0 rgba(0, 0, 0, 0.45);
+  }
+  
+  /* --- HEADER/TOOLBAR --- */
+  header{
+    position:sticky;top:10px;margin:10px;z-index:40;
+    padding:10px 18px;display:flex;align-items:center;gap:16px;
+  }
+  .brand{display:flex;gap:10px;align-items:center}
+  .logo{width:40px;height:40px;border-radius:10px;background:linear-gradient(45deg,#4f46e5,#7c3aed);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700; flex-shrink: 0;}
+  h1{margin:0;font-size:18px;letter-spacing:0.2px;font-weight:600;}
+  .controls{margin-left:auto;display:flex;gap:4px;align-items:center}
+  
+  /* --- BUTTONS --- */
+  .icon-btn{
+    width: 40px;height: 40px;
+    background: rgba(255, 255, 255, 0.1);
+    color: #fff;border:none;padding:0;border-radius:10px;
+    cursor:pointer;font-weight:600;display:flex;align-items:center;justify-content:center;
+    transition: background 0.15s ease, transform 0.1s ease, color 0.15s ease;
+  }
+  .icon-btn:hover{background: rgba(255, 255, 255, 0.2);}
+  .icon-btn:active{transform: scale(0.95);}
+  .icon-btn:disabled{opacity:.4;cursor:not-allowed;}
+  
+  /* --- SVG ICON STYLING --- */
+  /* Default styles for all embedded SVGs with class 'icon' */
+  svg.icon {
+    stroke: currentColor;
+    fill: none;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  
+  /* Size for icons inside the main header buttons */
+  .icon-btn svg.icon {
+    width: 20px;
+    height: 20px;
+  }
+
+  /* Primary Button (for modal actions) */
+  .primary-btn{
+    background: linear-gradient(90deg, #4f46e5, #7c3aed);
+    color: white;
+    padding: 8px 16px;
+    border-radius: 8px;
+    border: none;
+    cursor: pointer;
+    font-weight: 600;
+    transition: all 0.2s ease;
+    display: inline-flex; /* Added for icon alignment */
+    align-items: center; /* Added for icon alignment */
+    gap: 6px; /* Added for icon alignment */
+  }
+  .primary-btn:hover{
+    box-shadow: 0 4px 10px rgba(79, 70, 229, 0.5);
+    transform: translateY(-1px);
+  }
+
+  /* --- VIEWER & PAGES --- */
+  .content-area {
+    display: flex;
+    flex: 1;
+    overflow: hidden; /* Hide scrollbars on parent */
+    padding: 0 10px 10px 10px;
+  }
+
+  main#viewer{
+    flex:1;
+    overflow-y:auto;
+    padding: 0 16px; 
+    scroll-behavior:smooth;
+    /* Custom scrollbar for aesthetics */
+    scrollbar-width: thin;
+    scrollbar-color: #4f46e5 #1f2937;
+  }
+  main#viewer::-webkit-scrollbar { width: 8px; }
+  main#viewer::-webkit-scrollbar-thumb { background-color: #4f46e5; border-radius: 4px; }
+  main#viewer::-webkit-scrollbar-track { background: #1f2937; }
+
+  canvas.page{
+    display:block;margin:16px auto;width:92%;max-width:920px;border-radius:12px;
+    background:white;box-shadow:0 12px 30px rgba(0,0,0,0.4);
+    transition: opacity 0.3s ease-in-out, transform 0.2s ease-out;
+  }
+  
+  /* --- SIDE PANEL/MODAL --- */
+  .side-panel {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 320px;
+    padding: 20px;
+    transform: translateX(100%);
+    transition: transform 0.3s ease-in-out;
+    z-index: 50;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+  }
+  .side-panel.open {
+    transform: translateX(0);
+  }
+  .panel-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+  }
+  .panel-header h2 {
+    font-size: 18px;
+    font-weight: 600;
+    margin: 0;
+  }
+  .tab-controls {
+    display: flex;
+    margin-bottom: 15px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+  }
+  .tab-btn {
+    padding: 10px 15px;
+    flex: 1;
+    text-align: center;
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 500;
+    border: none;
+    background: transparent;
+    color: rgba(255, 255, 255, 0.6);
+    border-bottom: 3px solid transparent;
+    transition: color 0.2s, border-bottom 0.2s;
+  }
+  .tab-btn.active {
+    color: #fff;
+    border-bottom: 3px solid #4f46e5;
+  }
+  .tab-content {
+    flex: 1;
+    overflow-y: auto;
+    padding-bottom: 20px;
+  }
+  .tab-content::-webkit-scrollbar { display: none; }
+  
+  .recent-item, .annotation-item {
+    padding: 12px;
+    margin-bottom: 8px;
+    cursor: pointer;
+    background: rgba(255, 255, 255, 0.05);
+    border-radius: 8px;
+    transition: background 0.15s;
+  }
+  .recent-item:hover, .annotation-item:hover {
+    background: rgba(255, 255, 255, 0.1);
+  }
+  .recent-title, .annotation-text {
+    font-weight: 500;
+    font-size: 15px;
+    color: #fff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .annotation-note {
+    font-size: 13px;
+    color: #ccc;
+    margin-top: 4px;
+    border-left: 3px solid #7c3aed;
+    padding-left: 8px;
+  }
+  
+  /* --- READ ALOUD SETTINGS --- */
+  .setting-group {
+    margin-bottom: 20px;
+    padding: 15px;
+    background: rgba(0, 0, 0, 0.2);
+    border-radius: 10px;
+  }
+  .setting-group label {
+    display: block;
+    margin-bottom: 8px;
+    font-size: 14px;
+    font-weight: 500;
+  }
+  .setting-group input[type="range"] {
+    width: 100%;
+    height: 6px;
+    border-radius: 3px;
+    background: #374151;
+    -webkit-appearance: none;
+  }
+  .setting-group input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #4f46e5;
+    cursor: pointer;
+    box-shadow: 0 0 5px rgba(79, 70, 229, 0.5);
+  }
+  
+  /* --- FULL-SCREEN OVERLAYS (MODALS) --- */
+  .modal-overlay {
+    position: fixed;
+    top: 0;left: 0;right: 0;bottom: 0;
+    background: rgba(0, 0, 0, 0.75);
+    backdrop-filter: blur(5px);
+    display: none; /* Hidden by default */
+    align-items: center;
+    justify-content: center;
+    z-index: 60;
+  }
+  .modal-content {
+    width: 90%;
+    max-width: 400px;
+    padding: 24px;
+    background: #1f2937;
+    border-radius: 12px;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.8);
+    transform: translateY(-20px);
+    opacity: 0;
+    transition: all 0.3s cubic-bezier(0.68, -0.55, 0.27, 1.55);
+  }
+  .modal-overlay.active .modal-content {
+    transform: translateY(0);
+    opacity: 1;
+  }
+  .modal-title {
+    font-size: 20px;
+    font-weight: 600;
+    margin-bottom: 15px;
+    color: #fff;
+  }
+  .modal-content textarea {
+    width: 100%;
+    min-height: 100px;
+    background: #374151;
+    border: 1px solid #4b5563;
+    color: #e5e7eb;
+    padding: 10px;
+    border-radius: 8px;
+    resize: vertical;
+    margin-bottom: 15px;
+  }
+  .modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+  }
+  
+  /* --- ANNOTATION TOOLTIP (Selection) --- */
+  #annotation-tooltip {
+    position: absolute;
+    display: none;
+    background: #4f46e5;
+    color: white;
+    padding: 6px 10px;
+    border-radius: 8px;
+    font-size: 14px;
+    cursor: pointer;
+    z-index: 45;
+    transform: translate(-50%, -100%);
+    box-shadow: 0 4px 10px rgba(79, 70, 229, 0.4);
+    align-items: center;
+    gap: 5px;
+  }
+  
+  /* --- MOBILE RESPONSIVE STYLES --- */
+  @media (max-width: 768px){
+    header{
+        padding:10px;
+        margin:8px;
+        flex-direction: column;
+        align-items: stretch;
+    }
+    .brand {
+        justify-content: space-between;
+    }
+    h1{font-size:16px}
+    .controls {
+        width: 100%;
+        justify-content: space-around;
+        gap: 2px;
+    }
+    .content-area {
+        padding: 0 5px 5px 5px;
+    }
+    .side-panel {
+        width: 100%;
+        max-width: none;
+        padding: 15px;
+        border-radius: 0;
+    }
+    .modal-content {
+        max-width: 95%;
+    }
+  }
+</style>
+</head>
+<body>
+
+<header class="glass-card" aria-label="Aura Pro toolbar">
+  <div class="brand">
+    <div class="logo">A<span style="color:#f9f871">P</span></div>
+    <h1>Aura Pro Reader</h1>
+  </div>
+
+  <div class="controls" role="toolbar" aria-label="controls">
+    <input id="file-input" type="file" accept="application/pdf" style="display:none">
+    <!-- REPLACED <i> with inline <svg> -->
+    <button id="open-btn" class="icon-btn" title="Open PDF">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="icon"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
+    </button>
+    <button id="notes-btn" class="icon-btn" title="Notes & Bookmarks" disabled>
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="icon"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/><path d="M6 8h2"/><path d="M6 12h2"/><path d="M16 8h2"/><path d="M16 12h2"/></svg>
+    </button>
+    <button id="read-aloud-btn" class="icon-btn" title="Read Aloud">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="icon"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+    </button>
+    <button id="settings-btn" class="icon-btn" title="Settings">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="icon"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.38a2 2 0 0 0-.73-2.73l-.15-.1a2 2 0 0 1-1-1.72v-.51a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+    </button>
+  </div>
+</header>
+
+<div class="content-area">
+  <main id="viewer" tabindex="0" aria-live="polite">
+    <div id="initial-message" style="text-align:center;padding:100px 20px;color:#9ca3af;">
+        <!-- REPLACED <i> with inline <svg> -->
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="icon" style="width:40px;height:40px;display:block;margin:0 auto 15px;color:#4f46e5;" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 4.8-4.8 1.9 4.8 1.9 1.9 4.8 1.9-4.8 4.8-1.9-4.8-1.9Z"/><path d="M5 3v4"/><path d="M19 17v4"/><path d="M3 5h4"/><path d="M17 19h4"/></svg>
+        <h2 style="font-size:24px;font-weight:600;margin-bottom:10px;">Welcome to Aura Pro</h2>
+        <p style="font-size:16px;">Click the <span style="font-weight:600;color:#4f46e5;">Upload icon</span> to open a PDF or the <span style="font-weight:600;color:#4f46e5;">Settings icon</span> to view recent files.</p>
+    </div>
+  </main>
+</div>
+
+<!-- Annotation Tooltip (Contextual menu on text selection) -->
+<div id="annotation-tooltip" onclick="openAnnotationModal()">
+    <!-- REPLACED <i> with inline <svg> -->
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="icon" style="width:16px;height:16px;" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg>
+    Annotate
+</div>
+
+<!-- Annotation/Note Modal -->
+<div id="annotation-modal" class="modal-overlay">
+  <div class="modal-content">
+    <h3 class="modal-title">Save Annotation</h3>
+    <textarea id="note-text" placeholder="Add your note or comment here..."></textarea>
+    <div class="modal-actions">
+      <!-- REPLACED <i> with inline <svg> -->
+      <button onclick="closeAnnotationModal()" class="icon-btn" style="background:none; color:#9ca3af; width:auto; height:auto;">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="icon" style="width:16px;height:16px;"><line x1="18" x2="6" y1="6" y2="18"/><line x1="6" x2="18" y1="6" y2="18"/></svg>
+        Cancel
+      </button>
+      <button onclick="saveAnnotation('highlight')" class="primary-btn" style="background: #a3e635;">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="icon" style="width:16px;height:16px;" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg>
+        Highlight
+      </button>
+      <button onclick="saveAnnotation('note')" class="primary-btn">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="icon" style="width:16px;height:16px;" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8l-5-5Z"/><path d="M15 3v4a1 1 0 0 0 1 1h4"/></svg>
+        Save Note
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Sidebar Panel (Settings, Recents, Notes/Stats) -->
+<aside id="side-panel" class="side-panel glass-card">
+  <div class="panel-header">
+    <h2 id="panel-title">Settings</h2>
+    <!-- REPLACED <i> with inline <svg> -->
+    <button id="close-panel-btn" class="icon-btn" style="width:30px;height:30px;background:none;color:#fff;">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="icon" style="width:16px;height:16px;"><line x1="18" x2="6" y1="6" y2="18"/><line x1="6" x2="18" y1="6" y2="18"/></svg>
+    </button>
+  </div>
+  
+  <div class="tab-controls">
+    <button class="tab-btn active" data-tab="settings">Read Aloud</button>
+    <button class="tab-btn" data-tab="recents">Recents</button>
+    <button class="tab-btn" data-tab="notes" disabled>Notes (<span id="note-count">0</span>)</button>
+  </div>
+
+  <div class="tab-content" id="tab-settings">
+    <div class="setting-group">
+      <label for="speed-slider">Reading Speed: <span id="speed-value">1.0x</span></label>
+      <input type="range" id="speed-slider" min="0.5" max="2.0" step="0.1" value="1.0">
+      <p style="font-size:12px;color:#9ca3af;margin-top:10px;">Adjusts the pace of the Read Aloud feature.</p>
+      <button id="test-tts-btn" class="primary-btn" style="width:100%;margin-top:15px;background:#3b82f6;">Test Voice</button>
+    </div>
+  </div>
+  
+  <div class="tab-content" id="tab-recents" style="display:none;">
+    <p style="font-size:14px;color:#9ca3af;margin-bottom:15px;">Files saved locally. Click to continue reading from your last viewed page.</p>
+    <div id="recent-list"></div>
+  </div>
+
+  <div class="tab-content" id="tab-notes" style="display:none;">
+    <p style="font-size:14px;color:#9ca3af;margin-bottom:15px;">All highlights and notes for the current document.</p>
+    <div id="annotation-list"></div>
+  </div>
+</aside>
+
+<script>
+/* ============================
+   Configuration & globals
+   ============================ */
+pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js';
+
+const fileInput = document.getElementById('file-input');
+const openBtn   = document.getElementById('open-btn');
+const viewer    = document.getElementById('viewer');
+const initialMessage = document.getElementById('initial-message');
+
+// Sidebar and Controls
+const sidePanel = document.getElementById('side-panel');
+const notesBtn  = document.getElementById('notes-btn');
+const readAloudBtn = document.getElementById('read-aloud-btn');
+const settingsBtn = document.getElementById('settings-btn');
+const closePanelBtn = document.getElementById('close-panel-btn');
+const tooltip = document.getElementById('annotation-tooltip');
+
+// TTS elements
+const speedSlider = document.getElementById('speed-slider');
+const speedValue = document.getElementById('speed-value');
+const testTTSBtn = document.getElementById('test-tts-btn');
+
+// Annotation elements
+const noteTextarea = document.getElementById('note-text');
+const annotationModal = document.getElementById('annotation-modal');
+
+let pdfDoc = null;
+let currentPdfName = null;
+let currentPdfData = null;
+let currentPageNumber = 1;
+
+// TTS State
+let isSpeaking = false;
+let isPaused = false;
+let textChunks = [];
+let synth = window.speechSynthesis;
+let selectedVoice = null;
+let currentRate = 1.0;
+let speakTimeout = null; // Timeout holder for robust speech queuing
+
+// --- SVG icon definitions for JS ---
+const ICONS = {
+  play: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="icon"><polygon points="5 3 19 12 5 21 5 3"/></svg>',
+  pause: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="icon"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>',
+  volume: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="icon"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>'
+};
+
+
+/* ============================
+   Utils: IndexedDB for Persistence
+   ============================ */
+const DB_NAME = 'AuraProReaderDB';
+const STORE_NAME = 'reader_data'; // Stores PDF files and metadata
+
+function openDB(){
+  return new Promise((resolve,reject)=>{
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = e => {
+      const db = e.target.result;
+      if(!db.objectStoreNames.contains(STORE_NAME)) db.createObjectStore(STORE_NAME,{keyPath:'name'});
+    };
+    req.onsuccess = e => resolve(e.target.result);
+    req.onerror = e => reject(e.target.error);
+  });
+}
+
+// Saves/Updates the entire PDF object (file, last page, notes)
+async function savePdfData(pdfObject){
+  try{
+    const db = await openDB();
+    const tx = db.transaction(STORE_NAME,'readwrite');
+    const store = tx.objectStore(STORE_NAME);
+    store.put(pdfObject);
+    await tx.complete;
+  }catch(err){
+    console.warn('Could not save PDF data:', err);
+  }
+}
+
+async function getPdfData(name){
+  const db = await openDB();
+  const tx = db.transaction(STORE_NAME,'readonly');
+  const store = tx.objectStore(STORE_NAME);
+  return new Promise((resolve, reject) => {
+    const req = store.get(name);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function getAllRecents(){
+  const db = await openDB();
+  const tx = db.transaction(STORE_NAME,'readonly');
+  const store = tx.objectStore(STORE_NAME);
+  return new Promise((resolve, reject) => {
+    const req = store.getAll();
+    req.onsuccess = () => {
+      // Filter out incomplete data and sort by lastViewed
+      const items = (req.result || [])
+        .filter(p => p.data)
+        .sort((a,b)=>b.lastViewed - a.lastViewed);
+      resolve(items);
+    };
+    req.onerror = () => reject(req.error);
+  });
+}
+
+function fileToDataURL(file){
+  return new Promise((res,rej)=>{
+    const r = new FileReader();
+    r.onload = () => res(r.result);
+    r.onerror = e => rej(e);
+    r.readAsDataURL(file);
+  });
+}
+
+/* ============================
+   PDF Loading & Rendering
+   ============================ */
+openBtn.addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', async (e) => {
+  const file = e.target.files && e.target.files[0];
+  if(!file) return;
+  if(file.type !== 'application/pdf'){ 
+    console.warn('Please select a PDF file'); 
+    return; 
+  }
+  
+  const arrayBuffer = await file.arrayBuffer();
+  const dataUrl = await fileToDataURL(file);
+  
+  // Create or update the persistent object
+  let pdfObject = await getPdfData(file.name) || {
+    name: file.name,
+    data: dataUrl,
+    lastPage: 1,
+    totalPages: 0,
+    lastViewed: Date.now(),
+    metadata: [] 
+  };
+  
+  await loadAndRenderPDF(arrayBuffer, pdfObject);
+});
+
+async function loadAndRenderPDF(arrayBuffer, pdfObject){
+  viewer.innerHTML = '<div style="text-align:center;padding:40px;color:#9ca3af;">Loading document...</div>';
+  initialMessage.style.display = 'none';
+  
+  // Global state update
+  currentPdfName = pdfObject.name;
+  currentPdfData = pdfObject;
+  stopTTSUI(); // Stop any reading
+
+  try{
+    pdfDoc = await pdfjsLib.getDocument({data: new Uint8Array(arrayBuffer)}).promise;
+    viewer.innerHTML = '';
+    currentPdfData.totalPages = pdfDoc.numPages;
+    notesBtn.disabled = false;
+
+    const renderPromises = [];
+    for(let i=1;i<=pdfDoc.numPages;i++){
+      const page = await pdfDoc.getPage(i);
+      const scale = computeScaleForPage(page);
+      const viewport = page.getViewport({ scale });
+      const canvas = document.createElement('canvas');
+      canvas.className = 'page';
+      canvas.setAttribute('data-page', i);
+      canvas.width = Math.floor(viewport.width);
+      canvas.height = Math.floor(viewport.height);
+      const ctx = canvas.getContext('2d');
+      viewer.appendChild(canvas);
+      
+      const renderTask = page.render({ canvasContext: ctx, viewport });
+      renderPromises.push(renderTask.promise.then(() => {
+          // Animation on page load
+          canvas.style.opacity = 0;
+          canvas.animate([{opacity:0},{opacity:1}], {duration:300,fill:'forwards',easing:'ease-in-out'});
+      }));
+    }
+    
+    await Promise.all(renderPromises);
+    
+    // Continue Reading (Scroll to last page)
+    const lastPageElement = document.querySelector(`[data-page="${currentPdfData.lastPage}"]`);
+    if(lastPageElement) {
+        lastPageElement.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        console.log(`Continuing reading from page ${currentPdfData.lastPage}.`);
+    }
+
+    // Pre-extract text for Read Aloud (non-blocking)
+    extractFullText(pdfDoc).then(text => currentPdfData.fullText = text);
+
+    // Update Notes panel with annotations for this file
+    renderAnnotations();
+    
+    // Save state update
+    currentPdfData.lastViewed = Date.now();
+    await savePdfData(currentPdfData);
+
+  }catch(err){
+    console.error('PDF render error:', err);
+    viewer.innerHTML = '<div style="text-align:center;padding:40px;color:#ef4444;">Failed to render PDF. It might be corrupt.</div>';
+    notesBtn.disabled = true;
+  }
+}
+
+function computeScaleForPage(page){
+  const containerWidth = Math.min(window.innerWidth * 0.96, 920);
+  const viewport = page.getViewport({ scale: 1 });
+  const scale = (containerWidth) / viewport.width;
+  return Math.max(0.6, Math.min(scale, 2.0));
+}
+
+async function extractFullText(pdf){
+  try{
+    let textParts = [];
+    for(let i=1;i<=pdf.numPages;i++){
+      const page = await pdf.getPage(i);
+      const txt = await page.getTextContent();
+      let pageText = txt.items.map(item => item.str).join(' ');
+      pageText = pageText.replace(/\s+/g, ' ').trim();
+      textParts.push(pageText);
+    }
+    return textParts.join(' \n ');
+  }catch(e){
+    console.warn('Failed to extract text:', e);
+    return '';
+  }
+}
+
+// Track last viewed page on scroll
+viewer.addEventListener('scroll', () => {
+  const pages = viewer.querySelectorAll('.page');
+  let bestPage = currentPdfData ? currentPdfData.lastPage : 1;
+  let minDiff = Infinity;
+
+  pages.forEach(page => {
+    const rect = page.getBoundingClientRect();
+    const pageNum = parseInt(page.getAttribute('data-page'));
+    const center = rect.top + rect.height / 2;
+    const diff = Math.abs(center - (viewer.offsetHeight / 2));
+
+    if (diff < minDiff) {
+      minDiff = diff;
+      bestPage = pageNum;
+    }
+  });
+
+  if (currentPdfData && currentPdfData.lastPage !== bestPage) {
+    currentPdfData.lastPage = bestPage;
+    // Debounced save for performance
+    if (window.saveDebounce) clearTimeout(window.saveDebounce);
+    window.saveDebounce = setTimeout(() => {
+        savePdfData(currentPdfData);
+    }, 500);
+  }
+});
+
+
+/* ============================
+   Annotation/Note Management
+   ============================ */
+
+function getSelectedText(){
+    const selection = window.getSelection();
+    const text = selection.toString().trim();
+    if (!text) return null;
+
+    // Try to determine the page number of the selection
+    let pageNum = 1;
+    let node = selection.anchorNode;
+    while(node && node !== viewer) {
+        if(node.classList && node.classList.contains('page')) {
+            pageNum = parseInt(node.getAttribute('data-page'));
+            break;
+        }
+        node = node.parentNode;
+    }
+    
+    return { text: text, page: pageNum };
+}
+
+// Show the tooltip when text is selected
+document.addEventListener('selectionchange', () => {
+    const selection = window.getSelection();
+    if (currentPdfName && selection.toString().trim().length > 0) {
+        const range = selection.getRangeAt(0);
+        const rect = range.getBoundingClientRect();
+        
+        tooltip.style.left = `${rect.left + rect.width / 2}px`;
+        tooltip.style.top = `${rect.top - 10}px`;
+        tooltip.style.display = 'flex';
+    } else {
+        tooltip.style.display = 'none';
+    }
+});
+
+function openAnnotationModal(){
+    const selection = getSelectedText();
+    if (!selection) return;
+
+    noteTextarea.value = '';
+    annotationModal.classList.add('active');
+    tooltip.style.display = 'none'; // Hide tooltip
+}
+
+function closeAnnotationModal(){
+    annotationModal.classList.remove('active');
+    // Clear selection after closing
+    window.getSelection().removeAllRanges();
+}
+
+async function saveAnnotation(type){
+    const selection = getSelectedText();
+    if (!selection || !currentPdfData) {
+        closeAnnotationModal();
+        return;
+    }
+    
+    const noteContent = noteTextarea.value.trim();
+    
+    const newAnnotation = {
+        id: Date.now() + Math.random(),
+        type: type, // 'highlight' or 'note'
+        page: selection.page,
+        text: selection.text,
+        note: noteContent,
+        time: Date.now()
+    };
+    
+    currentPdfData.metadata.push(newAnnotation);
+    await savePdfData(currentPdfData);
+    
+    renderAnnotations();
+    closeAnnotationModal();
+    
+    // Automatically switch to notes tab to show new item
+    openPanel('notes');
+}
+
+function renderAnnotations(){
+    const list = document.getElementById('annotation-list');
+    const noteCountSpan = document.getElementById('note-count');
+
+    if (!currentPdfData || currentPdfData.metadata.length === 0) {
+        list.innerHTML = '<p style="font-size:14px;color:#9ca3af;padding:10px;">No annotations yet. Select text to create one!</p>';
+        noteCountSpan.textContent = '0';
+        return;
+    }
+
+    const sortedMetadata = currentPdfData.metadata.sort((a,b) => a.page - b.page || a.time - b.time);
+    list.innerHTML = '';
+    noteCountSpan.textContent = sortedMetadata.length;
+
+    sortedMetadata.forEach(meta => {
+        const item = document.createElement('div');
+        item.className = 'annotation-item';
+        item.style.borderLeft = `3px solid ${meta.type === 'highlight' ? '#a3e635' : '#4f46e5'}`;
+        item.innerHTML = `
+            <div class="annotation-text" title="${meta.text}">${meta.text}</div>
+            <div style="font-size:12px;color:#6b7280;margin-top:2px;">Page ${meta.page}</div>
+            ${meta.note ? `<div class="annotation-note">${meta.note}</div>` : ''}
+        `;
+        item.onclick = () => {
+            // Jump to page
+            const pageElement = document.querySelector(`[data-page="${meta.page}"]`);
+            if(pageElement) pageElement.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        };
+        list.appendChild(item);
+    });
+}
+
+
+/* ============================
+   Side Panel & UI Management
+   ============================ */
+
+function openPanel(tabName = 'settings'){
+    sidePanel.classList.add('open');
+    // Set title and active tab
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.classList.remove('active');
+        document.getElementById(`tab-${btn.getAttribute('data-tab')}`).style.display = 'none';
+    });
+    
+    const activeBtn = document.querySelector(`.tab-btn[data-tab="${tabName}"]`);
+    const activeContent = document.getElementById(`tab-${tabName}`);
+
+    if (activeBtn) activeBtn.classList.add('active');
+    if (activeContent) activeContent.style.display = 'block';
+
+    document.getElementById('panel-title').textContent = activeBtn ? activeBtn.textContent : 'Panel';
+    
+    if (tabName === 'recents') renderRecents();
+    if (tabName === 'notes') renderAnnotations();
+}
+
+function closePanel(){
+    sidePanel.classList.remove('open');
+}
+
+// Event Listeners for Panel Tabs
+document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => openPanel(btn.getAttribute('data-tab')));
+});
+
+notesBtn.addEventListener('click', () => openPanel('notes'));
+readAloudBtn.addEventListener('click', () => toggleReadAloud()); // Read Aloud button now toggles play/pause
+settingsBtn.addEventListener('click', () => openPanel('settings'));
+closePanelBtn.addEventListener('click', () => closePanel());
+
+async function renderRecents(){
+    const list = document.getElementById('recent-list');
+    list.innerHTML = '<div style="color:#9ca3af;padding:10px;">Loading...</div>';
+    
+    try{
+        const items = await getAllRecents();
+        if(!items || items.length===0){
+            list.innerHTML = '<div style="color:#9ca3af;padding:10px;">No recent files found.</div>';
+            return;
+        }
+        
+        list.innerHTML = '';
+        items.forEach(rec => {
+            const item = document.createElement('div');
+            item.className = 'recent-item';
+            item.innerHTML = `
+                <div class="recent-title">${rec.name}</div>
+                <div style="font-size:12px;color:#9ca3af;margin-top:2px;">
+                    Last viewed: Page ${rec.lastPage}/${rec.totalPages || '?'}. 
+                    (${new Date(rec.lastViewed).toLocaleDateString()})
+                </div>
+            `;
+            item.onclick = async () => {
+                closePanel();
+                try{
+                    const b64 = rec.data.split(',')[1];
+                    const arr = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+                    await loadAndRenderPDF(arr, rec);
+                }catch(e){
+                    console.error('Failed to open recent item', e);
+                }
+            };
+            list.appendChild(item);
+        });
+    }catch(err){
+        console.error('Recent list error', err);
+        list.innerHTML = '<div style="color:#ef4444;padding:10px;">Could not load recent files.</div>';
+    }
+}
+
+
+/* ============================
+   Web Speech API (TTS) Management
+   ============================ */
+
+function ttsAvailable(){
+  return (typeof window.speechSynthesis !== 'undefined' && typeof window.speechSynthesis.speak === 'function');
+}
+
+// Helper to chunk large text
+function splitTextIntoChunks(text, maxChars = 280) {
+  const sentences = text.match(/[^.!?\n]+[.!?\n]*/g) || [text];
+  let chunks = [];
+  let currentChunk = "";
+  sentences.forEach(sentence => {
+    if ((currentChunk.length + sentence.length) < maxChars) {
+      currentChunk += sentence;
+    } else {
+      if (currentChunk.length > 0) chunks.push(currentChunk.trim());
+      currentChunk = sentence;
+    }
+  });
+  if (currentChunk.length > 0) chunks.push(currentChunk.trim());
+  return chunks.filter(chunk => chunk.length > 0);
+}
+
+function stopTTSUI(){
+  isSpeaking = false; 
+  isPaused = false;
+  textChunks = [];
+  if (speakTimeout) clearTimeout(speakTimeout); // Clear any pending speech
+  synth.cancel();
+  // REPLACED <i> with SVG string
+  readAloudBtn.innerHTML = ICONS.volume;
+}
+
+function speakNextChunk() {
+  if (speakTimeout) clearTimeout(speakTimeout); // Clear previous timeout
+
+  if (textChunks.length === 0 || !isSpeaking) {
+    stopTTSUI();
+    return;
+  }
+  
+  // DEFENSIVE CHECK: Is the synth *still* speaking? If so, wait.
+  if (synth.speaking) {
+    console.warn('Synth still speaking, waiting...');
+    speakTimeout = setTimeout(speakNextChunk, 250); // Wait longer
+    return;
+  }
+
+  const text = textChunks.shift();
+  let utterance = new SpeechSynthesisUtterance(text);
+  
+  if (selectedVoice) {
+    utterance.voice = selectedVoice;
+  }
+  utterance.rate = currentRate; // Apply current speed
+
+  utterance.onend = () => {
+    // FIX: Increased delay to 200ms for more stability.
+    if (speakTimeout) clearTimeout(speakTimeout);
+    speakTimeout = setTimeout(speakNextChunk, 200); 
+  };
+
+  utterance.onerror = (e) => {
+    console.error('TTS Chunk Error (Skipping chunk):', e.error || e.message || e);
+    // FIX: Added a delay here as well to prevent rapid error-chaining.
+    if (speakTimeout) clearTimeout(speakTimeout);
+    speakTimeout = setTimeout(speakNextChunk, 200);
+  };
+
+  try {
+    synth.speak(utterance);
+  } catch (e) {
+    console.error('synth.speak() failed:', e);
+    // Try again after a delay
+    if (speakTimeout) clearTimeout(speakTimeout);
+    speakTimeout = setTimeout(speakNextChunk, 200);
+  }
+}
+
+async function toggleReadAloud(){
+  if(!ttsAvailable()){
+    console.error('Text-to-speech (Web Speech API) is not available in this browser.');
+    return;
+  }
+  if(!currentPdfData || !currentPdfData.fullText){
+    console.warn('Load a PDF and wait for text extraction.');
+    return;
+  }
+  
+  // Resilient voice checking
+  if (!selectedVoice) await loadVoices();
+
+  if(isSpeaking){
+    // PAUSE / RESUME
+    if(isPaused){
+      synth.resume(); 
+      isPaused = false; 
+      // REPLACED <i> with SVG string
+      readAloudBtn.innerHTML = ICONS.pause; 
+    }else{
+      synth.pause(); 
+      isPaused = true; 
+      // REPLACED <i> with SVG string
+      readAloudBtn.innerHTML = ICONS.play; 
+    }
+  } else {
+    // START READING
+    if (speakTimeout) clearTimeout(speakTimeout); // Clear any pending speech
+    synth.cancel(); // Ensure everything is stopped before starting new speech
+    textChunks = splitTextIntoChunks(currentPdfData.fullText);
+    if (textChunks.length === 0) { console.warn('Could not split text into readable chunks.'); return; }
+
+    isSpeaking = true;
+    isPaused = false;
+    // REPLACED <i> with SVG string
+    readAloudBtn.innerHTML = ICONS.pause;
+    speakNextChunk();
+  }
+}
+
+// Speed Control
+speedSlider.addEventListener('input', (e) => {
+    currentRate = parseFloat(e.target.value);
+    speedValue.textContent = `${currentRate.toFixed(1)}x`;
+});
+
+// Test Voice
+testTTSBtn.addEventListener('click', () => {
+    if (speakTimeout) clearTimeout(speakTimeout);
+    synth.cancel(); // Stop current speech
+    if (!selectedVoice) loadVoices(); // Ensure voices are loaded
+    
+    let testUtterance = new SpeechSynthesisUtterance("Aura Pro confirms text to speech is functioning.");
+    if (selectedVoice) testUtterance.voice = selectedVoice;
+    testUtterance.rate = currentRate;
+
+    testUtterance.onstart = () => testTTSBtn.textContent = 'Speaking...';
+    testUtterance.onend = () => testTTSBtn.textContent = 'Test Voice';
+    testUtterance.onerror = (e) => {
+        console.error('Test TTS failed:', e);
+        testTTSBtn.textContent = 'Test Failed!';
+        setTimeout(() => testTTSBtn.textContent = 'Test Voice', 2000);
+    }
+    
+    synth.speak(testUtterance);
+});
+
+
+/* ============================
+   Initialization
+   ============================ */
+async function loadVoices() {
+  if (!ttsAvailable()) {
+    console.warn('Web Speech API not available. Read Aloud will not work.');
+    return;
+  }
+
+  return new Promise((resolve) => {
+    let voices = synth.getVoices();
+    if (voices.length > 0) {
+      selectedVoice = voices.find(v => v.lang.includes('en-US') && v.name.includes('Male')) ||
+                      voices.find(v => v.lang.includes('en-US')) ||
+                      voices.find(v => v.lang.startsWith('en-'));
+      resolve();
+    } else {
+      synth.onvoiceschanged = () => {
+        voices = synth.getVoices();
+        selectedVoice = voices.find(v => v.lang.includes('en-US') && v.name.includes('Male')) ||
+                        voices.find(v => v.lang.includes('en-US')) ||
+                        voices.find(v => v.lang.startsWith('en-'));
+        resolve();
+      };
+      // Fallback poll
+      let maxTries = 10;
+      let voicePollInterval = setInterval(() => {
+        if (synth.getVoices().length > 0 || --maxTries <= 0) {
+          clearInterval(voicePollInterval);
+          loadVoices(); // Rerun selection
+          resolve(); 
+        }
+      }, 500);
+    }
+  });
+}
+
+// Start loading voices on script load
+loadVoices();
+
+/* ============================
+   Window Unload: Final state save
+   ============================ */
+window.addEventListener('beforeunload', () => {
+    // Attempt to perform one final save if data exists
+    if(currentPdfData) {
+        currentPdfData.lastViewed = Date.now();
+        // Since we can't use async/await here, we rely on the debounced save or hope for quick execution.
+        // The scroll event listener already handles most page saving.
+    }
+});
+</script>
+</body>
+</html>
+
